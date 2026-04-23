@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>配置文件 - Hysteria2</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        h1 { color: #38bdf8; margin-bottom: 20px; font-size: 24px; }
+        .nav { display: flex; gap: 4px; background: #1e293b; padding: 8px; border-radius: 12px; margin-bottom: 24px; }
+        .nav a { padding: 10px 20px; border-radius: 8px; color: #94a3b8; text-decoration: none; font-weight: 500; transition: all 0.2s; }
+        .nav a:hover, .nav a.active { background: #38bdf8; color: #0f172a; }
+        .card { background: #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .info-item { background: #0f172a; border-radius: 8px; padding: 16px; }
+        .info-label { color: #64748b; font-size: 12px; text-transform: uppercase; margin-bottom: 4px; }
+        .info-value { color: #38bdf8; font-size: 18px; font-weight: 600; }
+        pre { background: #0f172a; border-radius: 8px; padding: 20px; overflow-x: auto; font-size: 13px; line-height: 1.6; color: #a5f3fc; white-space: pre-wrap; word-break: break-all; }
+        .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 500; }
+        .btn-primary { background: #38bdf8; color: #0f172a; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>⚙️ 配置文件</h1>
+    <div class="nav">
+        <a href="/">概览</a>
+        <a href="/config" class="active">配置文件</a>
+        <a href="/logs">日志</a>
+    </div>
+
+    <div class="info-grid">
+        <div class="info-item">
+            <div class="info-label">监听端口</div>
+            <div class="info-value">{{ config.port }}</div>
+        </div>
+        <div class="info-item">
+            <div class="info-label">伪装域名 (SNI)</div>
+            <div class="info-value">{{ config.sni }}</div>
+        </div>
+        <div class="info-item">
+            <div class="info-label">上行带宽</div>
+            <div class="info-value">{{ config.up }}</div>
+        </div>
+        <div class="info-item">
+            <div class="info-label">下行带宽</div>
+            <div class="info-value">{{ config.down }}</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 style="color:#94a3b8;margin-bottom:12px;">原始配置文件</h2>
+        <pre>{{ raw_config }}</pre>
+    </div>
+</div>
+</body>
+</html>

@@ -29,6 +29,8 @@ HY2_SERVICE="/etc/systemd/system/hysteria.service"
 CERT_DIR="${HY2_DIR}/certs"
 USERS_DIR="${HY2_DIR}/users"
 PORT_HOPS_DIR="${HY2_DIR}/port_hops"
+PANEL_DIR="${HY2_DIR}/panel"
+PANEL_PORT=8080
 
 # ---------- 版本 ----------
 HY2_VERSION="2.8.1"
@@ -268,6 +270,125 @@ setup_firewall() {
 }
 
 # ============================================================
+#  Web 管理面板
+# ============================================================
+install_panel_deps() {
+    log_step "安装面板依赖..."
+    if command -v python3 &>/dev/null; then
+        pip3 install flask -q 2>/dev/null || true
+    else
+        apt-get install -y -qq python3 python3-pip > /dev/null 2>&1 || true
+        pip3 install flask -q 2>/dev/null || true
+    fi
+    log_info "依赖安装完成"
+}
+
+install_web_panel() {
+    check_root
+    log_step "安装 Web 管理面板..."
+
+    install_panel_deps
+
+    # 复制面板文件
+    local script_dir="$(cd "$(dirname "$0")" && pwd)"
+    local panel_src="${script_dir}/panel"
+
+    if [[ -d "$panel_src" ]]; then
+        cp -r "$panel_src" "${PANEL_DIR}/"
+    else
+        # 如果脚本目录没有 panel，从 GitHub 下载
+        mkdir -p "${PANEL_DIR}/templates" "${PANEL_DIR}/static"
+        log_warn "面板文件未找到，请确保 panel/ 目录存在"
+    fi
+
+    # 配置防火墙开放面板端口
+    iptables -A INPUT -p tcp --dport ${PANEL_PORT} -j ACCEPT 2>/dev/null || true
+    if command -v netfilter-persistent &>/dev/null; then
+        netfilter-persistent save > /dev/null 2>&1 || true
+    fi
+
+    # 生成 systemd 服务
+    cat > /etc/systemd/system/hy2-panel.service << EOF
+[Unit]
+Description=HY2 Web Panel
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=${PANEL_DIR}
+ExecStart=/usr/bin/python3 ${PANEL_DIR}/server.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable hy2-panel
+    systemctl start hy2-panel
+
+    sleep 1
+    if systemctl is-active hy2-panel &>/dev/null; then
+        log_info "Web 管理面板安装成功！"
+    else
+        log_error "面板启动失败: journalctl -u hy2-panel -n 20"
+    fi
+}
+
+start_web_panel() {
+    systemctl start hy2-panel
+    sleep 1
+    if systemctl is-active hy2-panel &>/dev/null; then
+        local ip=$(curl -s ifconfig.me 2>/dev/null || echo "YOUR_SERVER_IP")
+        log_info "面板已启动: http://${ip}:${PANEL_PORT}"
+    else
+        log_error "面板启动失败"
+    fi
+}
+
+stop_web_panel() {
+    systemctl stop hy2-panel 2>/dev/null || true
+    log_info "面板已停止"
+}
+
+panel_status() {
+    echo -e "${BOLD}===== Web 管理面板 =====${RESET}"
+    systemctl status hy2-panel --no-pager 2>/dev/null || log_error "面板未安装"
+    local ip=$(curl -s ifconfig.me 2>/dev/null || echo "YOUR_SERVER_IP")
+    echo ""
+    echo -e "${CYAN}访问地址:${RESET} http://${ip}:${PANEL_PORT}"
+}
+
+panel_submenu() {
+    while true; do
+        echo ""
+        echo -e "${BOLD}===== Web 管理面板 =====${RESET}"
+        echo "1. 安装/更新面板"
+        echo "2. 启动面板"
+        echo "3. 停止面板"
+        echo "4. 查看面板状态"
+        echo "5. 查看面板地址"
+        echo "0. 返回"
+        read -p "选择: " choice
+
+        case $choice in
+            1) install_web_panel ;;
+            2) start_web_panel ;;
+            3) stop_web_panel ;;
+            4) panel_status ;;
+            5)
+                local ip=$(curl -s ifconfig.me 2>/dev/null || echo "YOUR_SERVER_IP")
+                echo -e "${CYAN}面板地址:${RESET} http://${ip}:${PANEL_PORT}"
+                ;;
+            0) break ;;
+            *) log_error "无效选择" ;;
+        esac
+    done
+}
+
+# ============================================================
 #  安装 HY2 (主流程)
 # ============================================================
 install_hysteria2() {
@@ -315,7 +436,10 @@ uninstall_hysteria2() {
 
     systemctl stop hysteria 2>/dev/null || true
     systemctl disable hysteria 2>/dev/null || true
+    systemctl stop hy2-panel 2>/dev/null || true
+    systemctl disable hy2-panel 2>/dev/null || true
     rm -f ${HY2_SERVICE}
+    rm -f /etc/systemd/system/hy2-panel.service
     rm -rf ${HY2_DIR}
     rm -f /usr/local/bin/hysteria
     rm -f /var/log/hysteria.log
@@ -584,30 +708,33 @@ full_install() {
 show_menu() {
     clear
     echo -e ""
-    echo -e "${CYAN}╔══════════════════════════════════════════════╗${RESET}"
-    echo -e "${CYAN}║   ${BOLD}Hysteria2 一键安装优化版${CYAN}                   ║${RESET}"
-    echo -e "${CYAN}║   ${BOLD}多用户 / 端口跳跃 / 抗干扰 / 客户端配置${CYAN}    ║${RESET}"
-    echo -e "${CYAN}╚══════════════════════════════════════════════╝${RESET}"
+    echo -e "  ${CYAN}╔══════════════════════════════════════════════╗${RESET}"
+    echo -e "  ${CYAN}║   ${BOLD}Hysteria2 一键安装优化版${CYAN}                   ║${RESET}"
+    echo -e "  ${CYAN}║   ${BOLD}多用户 / 端口跳跃 / 抗干扰 / 客户端配置${CYAN}    ║${RESET}"
+    echo -e "  ${CYAN}║   ${BOLD}Web 管理面板 / 流量监控${CYAN}                   ║${RESET}"
+    echo -e "  ${CYAN}╚══════════════════════════════════════════════╝${RESET}"
     echo ""
-    echo -e "  ${GREEN}1)${RESET} 安装 Hysteria2"
+    echo -e "  ${GREEN}1)${RESET} 安装 Hysteria2 + 管理面板"
     echo -e "  ${YELLOW}2)${RESET} 卸载 Hysteria2"
     echo -e "  ${BLUE}3)${RESET} 查看状态"
     echo -e "  ${BLUE}4)${RESET} 查看日志"
     echo -e "  ${CYAN}5)${RESET} 重启服务"
     echo -e "  ${CYAN}6)${RESET} 生成客户端配置"
     echo -e "  ${CYAN}7)${RESET} 多用户管理"
+    echo -e "  ${CYAN}8)${RESET} Web 管理面板"
     echo -e "  ${RED}0)${RESET} 退出"
     echo ""
     read -p "$(echo -e ${CYAN}'选择 [1-0]: '${RESET})" choice
 
     case $choice in
-        1) full_install ;;
+        1) full_install && install_web_panel ;;
         2) uninstall_hysteria2 ;;
         3) status_hysteria2 ;;
         4) logs_hysteria2 ;;
         5) restart_hysteria2 ;;
         6) generate_client_config ;;
         7) manage_users ;;
+        8) panel_submenu ;;
         0) exit 0 ;;
         *) log_error "无效选择" ;;
     esac
@@ -625,17 +752,25 @@ main() {
         restart)     restart_hysteria2 ;;
         config)      generate_client_config ;;
         users)       manage_users ;;
+        panel)       install_web_panel ;;
+        panel-start) start_web_panel ;;
+        panel-stop)  stop_web_panel ;;
+        panel-status) panel_status ;;
         menu)        show_menu ;;
         *)
-            echo "用法: $0 {install|uninstall|status|logs|restart|config|users|menu}"
-            echo "  install   - 全自动安装"
-            echo "  uninstall - 卸载"
-            echo "  status    - 查看状态"
-            echo "  logs      - 查看日志"
-            echo "  restart   - 重启"
-            echo "  config    - 生成客户端配置"
-            echo "  users     - 多用户管理"
-            echo "  menu      - 交互式菜单"
+            echo "用法: $0 {install|uninstall|status|logs|restart|config|users|panel|menu}"
+            echo "  install      - 全自动安装 HY2"
+            echo "  uninstall    - 卸载"
+            echo "  status       - 查看状态"
+            echo "  logs         - 查看日志"
+            echo "  restart      - 重启"
+            echo "  config       - 生成客户端配置"
+            echo "  users        - 多用户管理"
+            echo "  panel        - 安装 Web 管理面板"
+            echo "  panel-start  - 启动面板"
+            echo "  panel-stop   - 停止面板"
+            echo "  panel-status - 查看面板状态"
+            echo "  menu         - 交互式菜单"
             ;;
     esac
 }

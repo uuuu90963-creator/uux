@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hysteria2 管理面板</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        h1 { color: #38bdf8; margin-bottom: 20px; font-size: 24px; }
+        h2 { color: #94a3b8; margin: 20px 0 10px; font-size: 16px; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* 顶部导航 */
+        .nav {
+            display: flex;
+            gap: 4px;
+            background: #1e293b;
+            padding: 8px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+        }
+        .nav a {
+            padding: 10px 20px;
+            border-radius: 8px;
+            color: #94a3b8;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .nav a:hover, .nav a.active {
+            background: #38bdf8;
+            color: #0f172a;
+        }
+
+        /* 卡片网格 */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .card {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .card-title { color: #64748b; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+        .card-value { font-size: 28px; font-weight: 700; color: #f1f5f9; }
+        .card-sub { color: #64748b; font-size: 13px; margin-top: 4px; }
+
+        /* 状态指示 */
+        .status-dot {
+            display: inline-block;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        .status-running { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+        .status-stopped { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+        .status-unknown { background: #f59e0b; }
+
+        /* 按钮 */
+        .btn {
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #38bdf8; color: #0f172a; }
+        .btn-primary:hover { background: #0ea5e9; }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-success { background: #22c55e; color: white; }
+
+        /* 表格 */
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        th { color: #64748b; font-size: 12px; text-transform: uppercase; }
+        td { color: #e2e8f0; }
+        tr:hover td { background: #334155; }
+
+        /* 输入 */
+        input[type="text"] {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 8px 12px;
+            color: #e2e8f0;
+            width: 200px;
+        }
+        input[type="text"]:focus { outline: none; border-color: #38bdf8; }
+
+        /* 弹窗 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.show { display: flex; }
+        .modal-content {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 32px;
+            max-width: 500px;
+            width: 90%;
+        }
+        .modal h3 { color: #f1f5f9; margin-bottom: 16px; }
+        .modal p { color: #94a3b8; margin: 8px 0; }
+        .modal-actions { display: flex; gap: 8px; margin-top: 20px; justify-content: flex-end; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #22c55e;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            display: none;
+            z-index: 2000;
+        }
+        .toast.show { display: block; }
+        .toast.error { background: #ef4444; }
+
+        /* 刷新动画 */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .refresh-icon { display: inline-block; animation: spin 1s linear infinite; }
+
+        /* 流量条 */
+        .traffic-bar {
+            height: 8px;
+            background: #334155;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .traffic-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+        .fill-up { background: #f59e0b; }
+        .fill-down { background: #38bdf8; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🌀 Hysteria2 管理面板</h1>
+
+    <div class="nav">
+        <a href="/" class="active">概览</a>
+        <a href="/config">配置文件</a>
+        <a href="/logs">日志</a>
+    </div>
+
+    <!-- 状态卡片 -->
+    <div class="grid">
+        <div class="card">
+            <div class="card-title">Hysteria2 状态</div>
+            <div class="card-value">
+                <span class="status-dot {% if status == 'running' %}status-running{% elif status == 'stopped' %}status-stopped{% else %}status-unknown{% endif %}"></span>
+                {{ status }}
+            </div>
+            <button class="btn btn-primary" onclick="restartHY2()" style="margin-top:12px">🔄 重启服务</button>
+        </div>
+        <div class="card">
+            <div class="card-title">服务器负载</div>
+            <div class="card-value">{{ sys.cpu }}</div>
+            <div class="card-sub">负载: {{ sys.load }} | 内存: {{ sys.memory }}</div>
+        </div>
+        <div class="card">
+            <div class="card-title">磁盘使用</div>
+            <div class="card-value">{{ sys.disk }}</div>
+            <div class="card-sub">运行时间: {{ sys.uptime }}</div>
+        </div>
+        <div class="card">
+            <div class="card-title">当前连接</div>
+            <div class="card-value">{{ connections }}</div>
+            <div class="card-sub">端口: {{ config.port }} | SNI: {{ config.sni }}</div>
+        </div>
+    </div>
+
+    <!-- 流量概览 -->
+    <h2>📊 流量统计</h2>
+    <div class="grid">
+        <div class="card">
+            <div class="card-title">总上传</div>
+            <div class="card-value" id="total-up">--</div>
+            <div class="traffic-bar"><div class="traffic-fill fill-up" id="up-bar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+            <div class="card-title">总下载</div>
+            <div class="card-value" id="total-down">--</div>
+            <div class="traffic-bar"><div class="traffic-fill fill-down" id="down-bar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+            <div class="card-title">带宽限制</div>
+            <div class="card-value">{{ config.up }}</div>
+            <div class="card-sub">下载: {{ config.down }}</div>
+        </div>
+    </div>
+
+    <!-- 用户管理 -->
+    <h2>👥 用户管理</h2>
+    <div class="card">
+        <div style="display:flex; gap:8px; margin-bottom:16px;">
+            <input type="text" id="new-username" placeholder="用户名">
+            <button class="btn btn-success" onclick="addUser()">➕ 添加用户</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>用户名</th>
+                    <th>密码</th>
+                    <th>创建时间</th>
+                    <th>上传</th>
+                    <th>下载</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.username }}</td>
+                    <td><code style="background:#0f172a;padding:2px 8px;border-radius:4px;">{{ user.password }}</code></td>
+                    <td>{{ user.created[:19] }}</td>
+                    <td>{{ user.up | default(0) }}</td>
+                    <td>{{ user.down | default(0) }}</td>
+                    <td><button class="btn btn-danger" onclick="delUser('{{ user.username }}')">🗑 删除</button></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align:center;color:#64748b">暂无用户</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+let lastUp = 0, lastDown = 0, maxTraffic = 1;
+
+async function refreshTraffic() {
+    try {
+        const resp = await fetch('/api/traffic');
+        const data = await resp.json();
+        const total = data.__total__ || { up: 0, down: 0 };
+        document.getElementById('total-up').textContent = formatBytes(total.up);
+        document.getElementById('total-down').textContent = formatBytes(total.down);
+
+        // 动态更新进度条
+        if (total.up > maxTraffic) maxTraffic = total.up;
+        if (total.down > maxTraffic) maxTraffic = total.down;
+        document.getElementById('up-bar').style.width = Math.min(100, (total.up / maxTraffic) * 100) + '%';
+        document.getElementById('down-bar').style.width = Math.min(100, (total.down / maxTraffic) * 100) + '%';
+    } catch (e) { console.error(e); }
+}
+
+function formatBytes(b) {
+    if (!b) return '0 B';
+    const units = ['B','KB','MB','GB','TB'];
+    for (const unit of units) {
+        if (b < 1024) return b.toFixed(2) + ' ' + unit;
+        b /= 1024;
+    }
+    return b.toFixed(2) + ' PB';
+}
+
+async function addUser() {
+    const username = document.getElementById('new-username').value.trim();
+    if (!username) { showToast('请输入用户名', true); return; }
+    const resp = await fetch('/api/user/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username })
+    });
+    const data = await resp.json();
+    if (data.password) {
+        showToast(`用户 ${username} 创建成功！密码: ${data.password}`);
+        setTimeout(() => location.reload(), 1500);
+    } else {
+        showToast(data.error || '添加失败', true);
+    }
+}
+
+async function delUser(username) {
+    if (!confirm(`确定删除用户 ${username}？`)) return;
+    await fetch('/api/user/del', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username })
+    });
+    showToast(`用户 ${username} 已删除`);
+    setTimeout(() => location.reload(), 1000);
+}
+
+async function restartHY2() {
+    const btn = event.target;
+    btn.textContent = '🔄 重启中...';
+    btn.disabled = true;
+    await fetch('/api/restart', { method: 'POST' });
+    setTimeout(() => { btn.textContent = '🔄 重启服务'; btn.disabled = false; showToast('服务已重启'); }, 3000);
+}
+
+function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isError ? ' error' : ' show');
+    setTimeout(() => t.className = 'toast', 3000);
+}
+
+// 初始加载
+refreshTraffic();
+setInterval(refreshTraffic, 5000);
+</script>
+</body>
+</html>
